@@ -27,7 +27,7 @@ No other runtime libraries are used. Routing is a small hash router, and toasts 
 ## Prerequisites
 
 - Windows 10/11 with PowerShell
-- Node.js 20 or later (developed on 22.22.3) and npm 10 or later
+- Node.js 22 or later (developed on 22.22.3) and npm 10 or later
 - MongoDB Community Server 6 or later, installed as the `MongoDB` Windows service (developed on 9.0)
 - Git (optional)
 
@@ -119,6 +119,44 @@ The tests run against `MONGODB_URI_TEST`. As a safety guard, the suite **refuses
 
 ---
 
+## Deployment (Render + MongoDB Atlas, free tiers)
+
+In production a single Render web service runs Express. It serves the API at `/api` and the built React app at `/` from the same origin, so no CORS configuration is needed. MongoDB Atlas hosts the database. Atlas clusters are always replica sets, so transactions work with no extra setup.
+
+```
+https://<service>.onrender.com ──► Render web service (Express: /api + client/dist) ──► MongoDB Atlas M0
+```
+
+### 1. MongoDB Atlas
+1. Create a free **M0** cluster at https://cloud.mongodb.com. Pick an AWS region close to your Render region; see the comment in `render.yaml`.
+2. Under **Database Access**, add a database user and give it a strong generated password.
+3. Under **Network Access**, allow `0.0.0.0/0`. Render's free tier has no fixed outbound IP addresses, so the strong password is what protects the database.
+4. Choose **Connect**, then **Drivers**, and copy the connection string. Add the database name after the host:
+   `mongodb+srv://<user>:<password>@<cluster-host>/commerce_order_console?retryWrites=true&w=majority`
+
+### 2. Render
+1. Push the repository to GitHub.
+2. In Render, choose **New**, then **Blueprint**, and select the repository. Render reads [`render.yaml`](render.yaml).
+3. When prompted, paste the Atlas connection string into **`MONGODB_URI`**. It is stored as a secret in Render and never committed.
+4. Deploy. The settings come from `render.yaml`:
+
+   | Setting | Value |
+   |---|---|
+   | Build | `npm ci --prefix server --omit=dev && npm ci --prefix client --include=dev && npm run build --prefix client` |
+   | Start | `npm start --prefix server` |
+   | Health check | `/api/health` |
+   | Environment | `NODE_ENV=production`, `NODE_VERSION=22`, `SEED_ON_START=true` |
+
+5. Open `https://<service>.onrender.com/api/health`. It should return `"transactions": true`.
+
+### Production behaviour
+- **Seeding is automatic.** `SEED_ON_START=true` runs the idempotent seed on every boot. It adds missing products and never resets stock. To restock the demo fully, delete the `products` collection in Atlas and restart the service.
+- **The server fails fast.** With `NODE_ENV=production`, the server refuses to start without `MONGODB_URI` instead of falling back to localhost. It also refuses a database that doesn't support transactions.
+- **Free-tier sleep.** The service sleeps after 15 minutes without traffic, and the first request then takes about 30–60 seconds. Open the URL shortly before a demo, or point a free uptime monitor (for example UptimeRobot) at `/api/health` every 10 minutes.
+- **No login.** Anyone with the URL can place and change orders. Use synthetic data only.
+
+---
+
 ## API
 
 All responses share one envelope:
@@ -151,7 +189,7 @@ All responses share one envelope:
 ├── server/
 │   ├── src/
 │   │   ├── app.js                 Express app factory (used by server and tests)
-│   │   ├── server.js              Bootstraps DB, checks transaction support, listens
+│   │   ├── server.js              Bootstraps DB, checks transactions, optional seed, listens
 │   │   ├── config/                env loading, Mongo connection
 │   │   ├── routes/                URL → controller mapping
 │   │   ├── controllers/           HTTP layer: parse request, shape response
@@ -169,6 +207,7 @@ All responses share one envelope:
 │       ├── hooks/                 useAsync (stale-safe fetching), useDebounced
 │       └── lib/                   api client, formatting, router
 ├── scripts/setup-replica-set.ps1  Windows replica set configuration
+├── render.yaml                    Render Blueprint (production deploy)
 └── docs/screenshots/
 ```
 

@@ -1,6 +1,7 @@
 import { config } from './config/env.js';
 import { connectDatabase, disconnectDatabase, supportsTransactions } from './config/db.js';
 import { createApp } from './app.js';
+import { runSeed } from './seed/seedProducts.js';
 
 async function start() {
   await connectDatabase(config.mongoUri);
@@ -12,8 +13,13 @@ async function start() {
     process.exit(1);
   }
 
+  if (config.seedOnStart) {
+    const result = await runSeed();
+    console.log(`Seed on start: ${result.inserted} inserted; existing stock preserved.`);
+  }
+
   const server = createApp().listen(config.port, () => {
-    console.log(`API listening on http://localhost:${config.port}`);
+    console.log(`Server listening on port ${config.port} (${config.nodeEnv})`);
   });
 
   const shutdown = async () => {

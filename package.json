@@ -13,5 +13,8 @@
     "build:client": "npm run build --prefix client",
     "test": "npm test --prefix server"
   },
-  "license": "UNLICENSED"
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  }
 }

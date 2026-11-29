@@ -1,0 +1,24 @@
+# Render Blueprint: one free web service serving both the API (/api) and the built React UI (/).
+# Database: MongoDB Atlas (set MONGODB_URI in the Render dashboard; it is never committed).
+services:
+  - type: web
+    name: commerce-order-console
+    runtime: node
+    plan: free
+    # Pick the region closest to your Atlas cluster (oregon <-> AWS us-west-2, virginia <-> us-east-1,
+    # frankfurt <-> eu-central-1, singapore <-> ap-southeast-1).
+    region: oregon
+    # Dev dependencies are needed to build the client (Vite/Tailwind), so include them there.
+    buildCommand: npm ci --prefix server --omit=dev && npm ci --prefix client --include=dev && npm run build --prefix client
+    startCommand: npm start --prefix server
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: SEED_ON_START
+        value: "true"
+      - key: MONGODB_URI
+        sync: false # prompted for in the dashboard; stored as a secret

@@ -6,7 +6,7 @@ import { Counter } from '../models/Counter.js';
 mongoose.set('strictQuery', true);
 
 export async function connectDatabase(uri) {
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 5000 });
+  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000 });
   // Collections must exist and indexes must be built before multi-document transactions run.
   for (const model of [Product, Order, Counter]) {
     await model.createCollection();
