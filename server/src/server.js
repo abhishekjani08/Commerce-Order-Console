@@ -1,0 +1,31 @@
+import { config } from './config/env.js';
+import { connectDatabase, disconnectDatabase, supportsTransactions } from './config/db.js';
+import { createApp } from './app.js';
+
+async function start() {
+  await connectDatabase(config.mongoUri);
+  if (!(await supportsTransactions())) {
+    console.error(
+      'MongoDB is running in standalone mode. Transactions are required.\n' +
+        'Configure a single-node replica set (see README: "MongoDB replica set").',
+    );
+    process.exit(1);
+  }
+
+  const server = createApp().listen(config.port, () => {
+    console.log(`API listening on http://localhost:${config.port}`);
+  });
+
+  const shutdown = async () => {
+    server.close();
+    await disconnectDatabase();
+    process.exit(0);
+  };
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
+}
+
+start().catch((err) => {
+  console.error('Failed to start server:', err.message);
+  process.exit(1);
+});
